@@ -45,6 +45,7 @@ import {
   PALETTE_OPTIONS,
   clampNum,
   clampStr,
+  formatBrandName,
   getMonthKey,
   getNextWeekKey,
   getTodayKey,
@@ -109,6 +110,12 @@ export default function App() {
 
   const uid = user?.uid;
   const activePalette = profile?.palette || previewPalette;
+  const brandTitle =
+    user && profile?.name?.trim() ? formatBrandName(profile.name) : 'Personal Tracker 2027';
+
+  useEffect(() => {
+    document.title = `${brandTitle} — Personal Vision & Life Planner`;
+  }, [brandTitle]);
 
   // Flush any pending debounced writes if the user hides or closes the tab
   useEffect(() => {
@@ -340,12 +347,31 @@ export default function App() {
     setAuthError(null);
     try {
       await signInWithGoogle();
-    } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'Could not complete Google sign-in. Please allow popups and try again.',
-      );
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `This domain (${host}) isn't authorized for Google Sign-In yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, then try again.`,
+        );
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Your browser blocked the Google Sign-In popup. Please allow popups for this site and tap again.',
+        );
+      } else if (code === 'auth/popup-closed-by-user') {
+        setAuthError('Sign-in popup was closed before finishing. Please try again.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Network error while connecting to Google. Please check your connection.');
+      } else {
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'Could not complete Google sign-in. Please allow popups and try again.',
+        );
+      }
     }
   };
 
@@ -1015,7 +1041,7 @@ export default function App() {
     return (
       <div className="min-h-screen paper-grid flex items-center justify-center p-6">
         <div className="text-center space-y-2">
-          <p className="font-editorial italic text-3xl text-[var(--primary)]">Vanessa’s 2027</p>
+          <p className="font-editorial italic text-3xl text-[var(--primary)]">{brandTitle}</p>
           <p className="text-xs text-[var(--ink-muted)]">Opening your planner...</p>
         </div>
       </div>
@@ -1068,7 +1094,7 @@ export default function App() {
             onClick={() => setActiveTab('home')}
             className="font-editorial italic text-xl font-semibold text-[var(--primary)] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Vanessa’s 2027
+            {brandTitle}
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
@@ -1324,6 +1350,39 @@ export default function App() {
         onClose={() => setAppearanceOpen(false)}
       >
         <div className="space-y-5">
+          <div>
+            <label className="block text-xs font-medium text-[var(--ink-muted)] mb-1.5">
+              Greeting & logo name
+            </label>
+            <input
+              type="text"
+              maxLength={80}
+              value={profile.name}
+              onChange={(e) => {
+                const nextName = e.target.value;
+                setProfile((prev) => (prev ? { ...prev, name: nextName } : prev));
+                if (!uid) return;
+                const trimmed = clampStr(nextName, 80);
+                if (!trimmed) return;
+                writeQueueRef.current?.schedule('profile:name', async () => {
+                  try {
+                    await updateDoc(doc(db, 'users', uid), {
+                      name: trimmed,
+                      updatedAt: serverTimestamp(),
+                    });
+                  } catch (err) {
+                    handleFirestoreError(err, OperationType.UPDATE, `users/${uid}`);
+                  }
+                });
+              }}
+              placeholder="Vanessa"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+            />
+            <p className="text-[11px] text-[var(--ink-faint)] mt-1">
+              Logo preview: <strong className="font-editorial italic text-[var(--primary)]">{brandTitle}</strong>
+            </p>
+          </div>
+
           <div>
             <p className="text-xs font-medium text-[var(--ink-muted)] mb-2.5">Colour palette</p>
             <div className="grid grid-cols-2 gap-3">

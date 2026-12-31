@@ -199,3 +199,11 @@ export function clampNum(val: number, minVal: number, maxVal: number, fallback =
   if (!Number.isFinite(n)) return fallback;
   return Math.min(maxVal, Math.max(minVal, n));
 }
+
+export function formatBrandName(name?: string | null): string {
+  const first = (name || '').trim().split(/\s+/)[0];
+  if (!first) return 'Personal Tracker 2027';
+  const possessive = /s$/i.test(first) ? `${first}’` : `${first}’s`;
+  return `${possessive} 2027`;
+}
+

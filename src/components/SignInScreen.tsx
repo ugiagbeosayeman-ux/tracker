@@ -23,7 +23,7 @@ export function SignInScreen({ onSignIn, error }: SignInScreenProps) {
     <div className="min-h-screen paper-grid flex flex-col">
       <header className="w-full max-w-6xl mx-auto px-6 py-6 flex items-center justify-between gap-8">
         <span className="font-editorial italic text-xl font-semibold text-[var(--primary)] whitespace-nowrap shrink-0">
-          Vanessa’s 2027
+          Personal Tracker 2027
         </span>
         <button
           type="button"
@@ -44,10 +44,9 @@ export function SignInScreen({ onSignIn, error }: SignInScreenProps) {
             className="font-editorial italic text-[var(--ink)] leading-[1.08]"
             style={{ fontSize: 'clamp(2.5rem, 5vw, 4.1rem)', textWrap: 'balance' }}
           >
-            Welcome home, Vanessa.
+            Creating a life you love, one calm week at a time.
           </h1>
           <p className="text-base text-[var(--ink-muted)] leading-relaxed max-w-lg">
-            Your personal 2027 planner — creating a life you love, one calm week at a time.
             Start with a gentle one-question-at-a-time interview that turns your answers into
             quarterly goals, a realistic first four weeks, daily rollover tasks, personal
             expenses, academics, and a Sunday Weekly Wrap.

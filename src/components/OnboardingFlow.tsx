@@ -22,6 +22,7 @@ import {
   PALETTE_OPTIONS,
   THROW_OFF_OPTIONS,
   clampNum,
+  formatBrandName,
 } from '../lib/constants';
 
 export interface OnboardingResult {
@@ -204,7 +205,7 @@ export function OnboardingFlow({
       {/* Top Progress Header */}
       <header className="w-full max-w-3xl mx-auto px-5 pt-6 pb-3 flex items-center justify-between gap-4">
         <span className="font-editorial italic text-lg font-semibold text-[var(--primary)] whitespace-nowrap">
-          Vanessa’s 2027
+          {formatBrandName(name)}
         </span>
         <div className="flex items-center gap-3 text-xs text-[var(--ink-muted)] tabular-nums">
           <span>
