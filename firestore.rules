@@ -180,6 +180,19 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDailyLog(data, userId) {
+      return data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && isValidStr(data.dateKey, 8, 12)
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidNum(data.waterCups, 0, 30)
+        && isValidNum(data.waterGoal, 1, 30)
+        && isValidNum(data.completedCount, 0, 500)
+        && data.fallbackDone is bool
+        && isValidStr(data.note, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- /users/{userId} ----
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
@@ -466,6 +479,40 @@ service cloud.firestore {
           ]);
 
         allow delete: if isOwner(userId) && isValidId(wrapId);
+      }
+
+      // ---- /users/{userId}/logs/{dateKey} ----
+      match /logs/{dateKey} {
+        allow get: if isOwner(userId) && isValidId(dateKey);
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId)
+          && isValidId(dateKey)
+          && incoming().keys().hasAll([
+            'ownerId', 'dateKey', 'waterCups', 'waterGoal',
+            'completedCount', 'fallbackDone', 'note', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'ownerId', 'dateKey', 'waterCups', 'waterGoal',
+            'completedCount', 'fallbackDone', 'note', 'createdAt', 'updatedAt'
+          ])
+          && isValidDailyLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId)
+          && isValidId(dateKey)
+          && isValidDailyLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().dateKey == existing().dateKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'waterCups', 'waterGoal', 'completedCount',
+            'fallbackDone', 'note', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(dateKey);
       }
     }
   }

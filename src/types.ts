@@ -174,6 +174,19 @@ export interface WeeklyWrap {
   updatedAt?: unknown;
 }
 
+export interface DailyLog {
+  id: string;
+  ownerId: string;
+  dateKey: string;
+  waterCups: number;
+  waterGoal: number;
+  completedCount: number;
+  fallbackDone: boolean;
+  note: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface InterviewDraftGoal {
   localId: string;
   title: string;

@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -58,6 +60,7 @@ import {
   signOutUser,
   testConnection,
 } from './lib/firebase';
+import { DebouncedWriteQueue } from './lib/debouncer';
 import { buildGeneratedGoals, buildGeneratedTasks } from './lib/planGenerator';
 import { SignInScreen } from './components/SignInScreen';
 import { OnboardingFlow, OnboardingResult } from './components/OnboardingFlow';
@@ -89,6 +92,12 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [todayWater, setTodayWater] = useState(0);
+  const todayLogExistsRef = useRef(false);
+  const writeQueueRef = useRef<DebouncedWriteQueue | null>(null);
+  if (!writeQueueRef.current) {
+    writeQueueRef.current = new DebouncedWriteQueue(1500);
+  }
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddKind, setQuickAddKind] = useState<'task' | 'expense' | 'assignment'>('task');
@@ -100,6 +109,26 @@ export default function App() {
 
   const uid = user?.uid;
   const activePalette = profile?.palette || previewPalette;
+
+  // Flush any pending debounced writes if the user hides or closes the tab
+  useEffect(() => {
+    const queue = writeQueueRef.current;
+    if (!queue) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        queue.flushAll();
+      }
+    };
+    const handleBeforeUnload = () => {
+      queue.flushAll();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-palette', activePalette);
@@ -120,6 +149,9 @@ export default function App() {
         setCourses([]);
         setAssignments([]);
         setWraps([]);
+        setTodayWater(0);
+        todayLogExistsRef.current = false;
+        writeQueueRef.current?.clearAll();
       }
     });
     return unsub;
@@ -210,18 +242,42 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/assignments`),
     );
 
-    const unsubWraps = onSnapshot(
-      query(collection(db, 'users', uid, 'wraps'), where('ownerId', '==', uid), limit(60)),
-      (snap) => {
+    // Load Weekly Wraps archive once (served from IndexedDB cache on reload)
+    const loadWrapsOnce = async () => {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'users', uid, 'wraps'), where('ownerId', '==', uid), limit(60)),
+        );
         const list = snap.docs.map((d) => ({
           id: d.id,
           ...(d.data() as Omit<WeeklyWrap, 'id'>),
         }));
         list.sort((a, b) => b.weekKey.localeCompare(a.weekKey));
         setWraps(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, `users/${uid}/wraps`),
-    );
+      } catch (err) {
+        console.error('Could not load wraps archive:', err);
+      }
+    };
+    loadWrapsOnce();
+
+    // Load today's dedicated per-day log document (/users/{uid}/logs/YYYY-MM-DD)
+    const todayKey = getTodayKey();
+    const loadTodayLog = async () => {
+      try {
+        const snap = await getDoc(doc(db, 'users', uid, 'logs', todayKey));
+        if (snap.exists()) {
+          todayLogExistsRef.current = true;
+          const data = snap.data() as { waterCups?: number };
+          setTodayWater(typeof data.waterCups === 'number' ? data.waterCups : 0);
+        } else {
+          todayLogExistsRef.current = false;
+          setTodayWater(0);
+        }
+      } catch (err) {
+        console.error('Could not load daily log:', err);
+      }
+    };
+    loadTodayLog();
 
     return () => {
       unsubProfile();
@@ -231,7 +287,6 @@ export default function App() {
       unsubBills();
       unsubCourses();
       unsubAssignments();
-      unsubWraps();
     };
   }, [authReady, uid]);
 
@@ -454,11 +509,17 @@ export default function App() {
           : quarter === 'Q3'
             ? 'q3Done'
             : 'q4Done';
-    await withSync(async () => {
-      const path = `users/${uid}/goals/${goal.id}`;
+    const nextVal = !goal[field];
+    // Optimistic UI update immediately
+    setGoals((prev) =>
+      prev.map((g) => (g.id === goal.id ? { ...g, [field]: nextVal } : g)),
+    );
+    // Debounce write by 1.5s so rapid toggles collapse into a single write
+    const path = `users/${uid}/goals/${goal.id}`;
+    writeQueueRef.current?.schedule(`goal:${goal.id}:${field}`, async () => {
       try {
         await updateDoc(doc(db, path), {
-          [field]: !goal[field],
+          [field]: nextVal,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -469,6 +530,9 @@ export default function App() {
 
   const handleDeleteGoal = async (goalId: string) => {
     if (!uid) return;
+    (['q1Done', 'q2Done', 'q3Done', 'q4Done'] as const).forEach((f) =>
+      writeQueueRef.current?.cancel(`goal:${goalId}:${f}`),
+    );
     await withSync(async () => {
       const path = `users/${uid}/goals/${goalId}`;
       try {
@@ -525,11 +589,17 @@ export default function App() {
 
   const handleToggleTask = async (task: Task) => {
     if (!uid) return;
-    await withSync(async () => {
-      const path = `users/${uid}/tasks/${task.id}`;
+    const nextCompleted = !task.completed;
+    // Optimistic UI update immediately
+    setTasks((prev) =>
+      prev.map((t) => (t.id === task.id ? { ...t, completed: nextCompleted } : t)),
+    );
+    // Debounce write by 1.5s to stay well under the 1-write/sec limit
+    const path = `users/${uid}/tasks/${task.id}`;
+    writeQueueRef.current?.schedule(`task:${task.id}`, async () => {
       try {
         await updateDoc(doc(db, path), {
-          completed: !task.completed,
+          completed: nextCompleted,
           updatedAt: serverTimestamp(),
         });
       } catch (err) {
@@ -540,6 +610,7 @@ export default function App() {
 
   const handleDeleteTask = async (taskId: string) => {
     if (!uid) return;
+    writeQueueRef.current?.cancel(`task:${taskId}`);
     await withSync(async () => {
       const path = `users/${uid}/tasks/${taskId}`;
       try {
@@ -552,6 +623,7 @@ export default function App() {
 
   const handleMoveUnfinishedNextWeek = async (): Promise<number> => {
     if (!uid || !profile) return 0;
+    writeQueueRef.current?.flushAll();
     const unfinished = tasks.filter(
       (t) => (t.scope === 'this_week' || t.scope === 'daily') && !t.completed,
     );
@@ -807,6 +879,49 @@ export default function App() {
     });
   };
 
+  const handleUpdateWater = (next: number) => {
+    if (!uid || !profile) return;
+    const clamped = clampNum(next, 0, 30, 0);
+    // Optimistic UI update immediately
+    setTodayWater(clamped);
+    // Write ONLY to today's split daily log doc (/users/{uid}/logs/YYYY-MM-DD), debounced 1.5s
+    const todayKey = getTodayKey();
+    const path = `users/${uid}/logs/${todayKey}`;
+    const completedCount = tasks.filter(
+      (t) => (t.scope === 'this_week' || t.scope === 'daily') && t.completed,
+    ).length;
+    const fallbackDone = tasks.some((t) => t.isFallback && t.completed);
+
+    writeQueueRef.current?.schedule(`log:${todayKey}`, async () => {
+      try {
+        if (todayLogExistsRef.current) {
+          await updateDoc(doc(db, path), {
+            waterCups: clamped,
+            waterGoal: profile.waterGoal || 8,
+            completedCount,
+            fallbackDone,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(doc(db, path), {
+            ownerId: uid,
+            dateKey: todayKey,
+            waterCups: clamped,
+            waterGoal: profile.waterGoal || 8,
+            completedCount,
+            fallbackDone,
+            note: '',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          todayLogExistsRef.current = true;
+        }
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, path);
+      }
+    });
+  };
+
   const handleSaveWrap = async (
     data: Omit<WeeklyWrap, 'id' | 'ownerId' | 'createdAt' | 'updatedAt'>,
   ) => {
@@ -814,21 +929,25 @@ export default function App() {
     await withSync(async () => {
       const id = makeDocId('wrap');
       const path = `users/${uid}/wraps/${id}`;
+      const newWrap = {
+        ownerId: uid,
+        weekKey: clampStr(data.weekKey, 20) || getWeekKey(),
+        achievedCount: clampNum(data.achievedCount, 0, 500, 0),
+        missedCount: clampNum(data.missedCount, 0, 500, 0),
+        achievedTitles: data.achievedTitles.slice(0, 40).map((s) => clampStr(s, 120)),
+        missedTitles: data.missedTitles.slice(0, 40).map((s) => clampStr(s, 120)),
+        studyHours: clampNum(data.studyHours, 0, 200, 0),
+        spentTotal: clampNum(data.spentTotal, 0, 10000000, 0),
+        encouragementNote: clampStr(data.encouragementNote, 600),
+        reflectionNote: clampStr(data.reflectionNote, 1000),
+      };
       try {
         await setDoc(doc(db, path), {
-          ownerId: uid,
-          weekKey: clampStr(data.weekKey, 20) || getWeekKey(),
-          achievedCount: clampNum(data.achievedCount, 0, 500, 0),
-          missedCount: clampNum(data.missedCount, 0, 500, 0),
-          achievedTitles: data.achievedTitles.slice(0, 40).map((s) => clampStr(s, 120)),
-          missedTitles: data.missedTitles.slice(0, 40).map((s) => clampStr(s, 120)),
-          studyHours: clampNum(data.studyHours, 0, 200, 0),
-          spentTotal: clampNum(data.spentTotal, 0, 10000000, 0),
-          encouragementNote: clampStr(data.encouragementNote, 600),
-          reflectionNote: clampStr(data.reflectionNote, 1000),
+          ...newWrap,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        setWraps((prev) => [{ id, ...newWrap }, ...prev]);
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, path);
       }
@@ -1005,14 +1124,14 @@ export default function App() {
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-24 md:pb-12">
         {activeTab === 'home' && (
           <HomeView
-            profile={profile}
+            profile={{ ...profile, dailyWater: todayWater }}
             goals={goals}
             tasks={tasks}
             transactions={transactions}
             assignments={assignments}
             onNavigate={setActiveTab}
             onToggleTask={handleToggleTask}
-            onUpdateWater={(next) => updateProfileFields({ dailyWater: next })}
+            onUpdateWater={handleUpdateWater}
             onOpenQuickAdd={openQuickAdd}
             onRetakeInterview={() => setRetakeInterview(true)}
           />

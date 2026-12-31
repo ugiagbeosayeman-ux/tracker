@@ -207,6 +207,23 @@
         "achievedTitles", "missedTitles", "studyHours", "spentTotal",
         "encouragementNote", "reflectionNote", "createdAt", "updatedAt"
       ]
+    },
+    "DailyLog": {
+      "title": "DailyLog",
+      "description": "Compact per-day habit and progress document keyed by YYYY-MM-DD to prevent large document rewrites and write bottlenecks.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "minLength": 8, "maxLength": 12, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "waterCups": { "type": "number" },
+        "waterGoal": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "fallbackDone": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "dateKey", "waterCups", "waterGoal", "completedCount", "fallbackDone", "note", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -241,6 +258,10 @@
     "/users/{userId}/wraps/{wrapId}": {
       "schema": { "$ref": "WeeklyWrap" },
       "description": "Weekly Wrap round-ups with achievements, shortfalls, and encouragement notes."
+    },
+    "/users/{userId}/logs/{dateKey}": {
+      "schema": { "$ref": "DailyLog" },
+      "description": "Per-day habit, water, and daily reflection document keyed by YYYY-MM-DD."
     }
   }
 }
