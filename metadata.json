@@ -1,0 +1,6 @@
+{
+  "name": "Atelier 2027 — Personal Vision & Life Planner",
+  "description": "A cloud-synced, feminine editorial 2027 vision dashboard with guided onboarding, quarterly goals, weekly planner with 10-minute fallbacks, personal expenses, academics tracker, daily rollover, and Weekly Wrap reflections.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Playfair Display", Georgia, serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --canvas: #faf6f4;
+  --surface: #ffffff;
+  --surface-soft: #f5eeeb;
+  --primary: #6e233b;
+  --primary-hover: #581a2e;
+  --primary-soft: #f3dde4;
+  --primary-muted: #9a546a;
+  --ink: #2c191f;
+  --ink-muted: #70585f;
+  --ink-faint: #9c868d;
+  --line: rgba(110, 35, 59, 0.12);
+  --line-strong: rgba(110, 35, 59, 0.22);
+  --accent-warm: #c58b99;
+}
+
+[data-palette="rosewater-espresso"] {
+  --canvas: #fdf8f6;
+  --surface: #ffffff;
+  --surface-soft: #f7ecee;
+  --primary: #9e425b;
+  --primary-hover: #813248;
+  --primary-soft: #f9e3e9;
+  --primary-muted: #b6687e;
+  --ink: #341d21;
+  --ink-muted: #755b60;
+  --ink-faint: #a1888d;
+  --line: rgba(158, 66, 91, 0.13);
+  --line-strong: rgba(158, 66, 91, 0.24);
+  --accent-warm: #d49aa8;
+}
+
+[data-palette="plum-champagne"] {
+  --canvas: #f9f6f2;
+  --surface: #ffffff;
+  --surface-soft: #f1eae6;
+  --primary: #522943;
+  --primary-hover: #3f1e33;
+  --primary-soft: #ece0e8;
+  --primary-muted: #825b74;
+  --ink: #261822;
+  --ink-muted: #665761;
+  --ink-faint: #93848e;
+  --line: rgba(82, 41, 67, 0.12);
+  --line-strong: rgba(82, 41, 67, 0.24);
+  --accent-warm: #b99aa8;
+}
+
+[data-palette="cherry-cream"] {
+  --canvas: #fcf7f5;
+  --surface: #ffffff;
+  --surface-soft: #f7ebe8;
+  --primary: #8b1e3f;
+  --primary-hover: #6e1530;
+  --primary-soft: #f8dde5;
+  --primary-muted: #b34d6c;
+  --ink: #2b151c;
+  --ink-muted: #6f525b;
+  --ink-faint: #9b7f88;
+  --line: rgba(139, 30, 63, 0.12);
+  --line-strong: rgba(139, 30, 63, 0.24);
+  --accent-warm: #cf8a9e;
+}
+
+html,
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.paper-grid {
+  background-color: var(--canvas);
+  background-image: radial-gradient(rgba(110, 35, 59, 0.055) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.ruled-paper {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 35px,
+    var(--line) 35px,
+    var(--line) 36px
+  );
+}
+
+/* Tactile Folder Tab Shape matching the video's "My workspaces" */
+.folder-card {
+  position: relative;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.folder-card:hover {
+  transform: translateY(-2px);
+}
+
+.folder-tab {
+  width: 44%;
+  height: 18px;
+  border-top-left-radius: 12px;
+  border-top-right-radius: 14px;
+  position: relative;
+  overflow: hidden;
+}
+
+.folder-body {
+  border-radius: 0 16px 16px 16px;
+  overflow: hidden;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(110, 35, 59, 0.2);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folder-card,
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Personal 2027 dashboard preferences, interview answers, daily habits, and rollover tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "onboardingCompleted": { "type": "boolean" },
+        "palette": { "type": "string", "enum": ["burgundy-blush", "rosewater-espresso", "plum-champagne", "cherry-cream"] },
+        "layout": { "type": "string", "enum": ["cards", "planner"] },
+        "weeklyHours": { "type": "number" },
+        "weekdayHours": { "type": "number" },
+        "weekendHours": { "type": "number" },
+        "startingPoint": { "type": "string", "maxLength": 1000 },
+        "throwOffs": { "type": "array", "description": "Up to 12 obstacle labels" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 6 },
+        "monthlyBudget": { "type": "number" },
+        "lastActiveDate": { "type": "string", "maxLength": 20 },
+        "currentWeekKey": { "type": "string", "maxLength": 20 },
+        "weekNumber": { "type": "number" },
+        "dailyWater": { "type": "number" },
+        "waterGoal": { "type": "number" },
+        "streakCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "onboardingCompleted",
+        "palette",
+        "layout",
+        "weeklyHours",
+        "weekdayHours",
+        "weekendHours",
+        "startingPoint",
+        "throwOffs",
+        "currency",
+        "monthlyBudget",
+        "lastActiveDate",
+        "currentWeekKey",
+        "weekNumber",
+        "dailyWater",
+        "waterGoal",
+        "streakCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "A 2027 vision goal with measurable target and quarterly milestones.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Career", "Academics", "Finances", "Health", "Personal", "Creative"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "startingPoint": { "type": "string", "maxLength": 300 },
+        "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+        "weeklyHours": { "type": "number" },
+        "deadline": { "type": "string", "maxLength": 20 },
+        "postponed": { "type": "boolean" },
+        "postponeQuarter": { "type": "string", "enum": ["Q1", "Q2", "Q3", "Q4"] },
+        "q1": { "type": "string", "maxLength": 200 },
+        "q1Done": { "type": "boolean" },
+        "q2": { "type": "string", "maxLength": 200 },
+        "q2Done": { "type": "boolean" },
+        "q3": { "type": "string", "maxLength": 200 },
+        "q3Done": { "type": "boolean" },
+        "q4": { "type": "string", "maxLength": 200 },
+        "q4Done": { "type": "boolean" },
+        "coverKey": { "type": "string", "enum": ["hearts", "burgundy", "leopard", "zebra", "polka", "floral"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "title", "category", "target", "startingPoint", "priority", "weeklyHours",
+        "deadline", "postponed", "postponeQuarter", "q1", "q1Done", "q2", "q2Done",
+        "q3", "q3Done", "q4", "q4Done", "coverKey", "createdAt", "updatedAt"
+      ]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Tickable planner task across This Week, First Four Weeks, and Daily rollover.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "scope": { "type": "string", "enum": ["this_week", "four_weeks", "daily"] },
+        "weekNumber": { "type": "number" },
+        "weekKey": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "estimateMins": { "type": "number" },
+        "category": { "type": "string", "maxLength": 40 },
+        "isFallback": { "type": "boolean" },
+        "completed": { "type": "boolean" },
+        "rolledOverFrom": { "type": "string", "maxLength": 20 },
+        "goalId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "title", "scope", "weekNumber", "weekKey", "dueDate",
+        "estimateMins", "category", "isFallback", "completed", "rolledOverFrom",
+        "goalId", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Personal expense or income ledger entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "type": { "type": "string", "enum": ["expense", "income"] },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "type", "amount", "category", "date", "monthKey", "notes", "createdAt", "updatedAt"]
+    },
+    "FinancialPlanItem": {
+      "title": "FinancialPlanItem",
+      "description": "Upcoming bill or savings goal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["bill", "savings"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "targetAmount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "paid": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "title", "amount", "targetAmount", "dueDate", "paid", "category", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Academic course with grade, credits, and weekly study tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "credits": { "type": "number" },
+        "currentGrade": { "type": "number" },
+        "targetGrade": { "type": "number" },
+        "instructor": { "type": "string", "maxLength": 80 },
+        "studyHours": { "type": "number" },
+        "targetWeeklyHours": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "code", "name", "credits", "currentGrade", "targetGrade", "instructor", "studyHours", "targetWeeklyHours", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Academic assignment, quiz, project, or exam.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "kind": { "type": "string", "enum": ["assignment", "exam", "quiz", "project"] },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "weight": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "score": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "courseId", "courseName", "title", "kind", "dueDate", "weight", "completed", "score", "notes", "createdAt", "updatedAt"]
+    },
+    "WeeklyWrap": {
+      "title": "WeeklyWrap",
+      "description": "Saved end-of-week wrap summary with achievements, shortfalls, and encouragement note.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "weekKey": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "achievedCount": { "type": "number" },
+        "missedCount": { "type": "number" },
+        "achievedTitles": { "type": "array", "description": "Up to 40 completed task titles" },
+        "missedTitles": { "type": "array", "description": "Up to 40 unfinished task titles" },
+        "studyHours": { "type": "number" },
+        "spentTotal": { "type": "number" },
+        "encouragementNote": { "type": "string", "maxLength": 600 },
+        "reflectionNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "weekKey", "achievedCount", "missedCount",
+        "achievedTitles", "missedTitles", "studyHours", "spentTotal",
+        "encouragementNote", "reflectionNote", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profile, 2027 interview settings, palette/layout preferences, and daily rollover state."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "Goal" },
+      "description": "2027 goals with measurable targets and Q1-Q4 milestones."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "Task" },
+      "description": "This Week, First Four Weeks, and Daily tasks with rollover support."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "Transaction" },
+      "description": "Personal expense and income entries."
+    },
+    "/users/{userId}/bills/{billId}": {
+      "schema": { "$ref": "FinancialPlanItem" },
+      "description": "Upcoming bills and savings goals."
+    },
+    "/users/{userId}/courses/{courseId}": {
+      "schema": { "$ref": "Course" },
+      "description": "Academic courses with credit, grade, and study hour tracking."
+    },
+    "/users/{userId}/assignments/{assignmentId}": {
+      "schema": { "$ref": "Assignment" },
+      "description": "Academic assignments, quizzes, projects, and exams."
+    },
+    "/users/{userId}/wraps/{wrapId}": {
+      "schema": { "$ref": "WeeklyWrap" },
+      "description": "Weekly Wrap round-ups with achievements, shortfalls, and encouragement notes."
+    }
+  }
+}
