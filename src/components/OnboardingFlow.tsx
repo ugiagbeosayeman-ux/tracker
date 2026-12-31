@@ -21,7 +21,6 @@ import {
   GOAL_CATEGORIES,
   PALETTE_OPTIONS,
   THROW_OFF_OPTIONS,
-  clampNum,
   formatBrandName,
 } from '../lib/constants';
 
@@ -39,6 +38,19 @@ export interface OnboardingResult {
   monthlyBudget: number;
 }
 
+interface EditableGoalDraft {
+  localId: string;
+  title: string;
+  category: GoalCategory;
+  target: string;
+  startingPoint: string;
+  deadline: string;
+  weeklyHoursText: string;
+  priority: 'high' | 'medium' | 'low';
+  postponed: boolean;
+  postponeQuarter: QuarterId;
+}
+
 interface OnboardingFlowProps {
   initialName: string;
   initialPalette: PaletteId;
@@ -50,14 +62,27 @@ interface OnboardingFlowProps {
 
 const TOTAL_STEPS = 8;
 
-const GOAL_SUGGESTIONS: Array<{ title: string; category: GoalCategory; target: string; hours: number }> = [
-  { title: 'Boost my GPA & stay ahead of exams', category: 'Academics', target: '3.7+ GPA & zero missed deadlines', hours: 5 },
-  { title: 'Build a personal emergency fund', category: 'Finances', target: 'Save $2,000 by December 2027', hours: 1 },
-  { title: 'Consistent gentle fitness routine', category: 'Health', target: 'Move 3x every week all year', hours: 3 },
-  { title: 'Launch my portfolio or side project', category: 'Career', target: 'Publish 4 polished case studies', hours: 4 },
-  { title: 'Read more for fun & calm nights', category: 'Personal', target: 'Finish 12 books in 2027', hours: 2 },
-  { title: 'Grow a creative habit', category: 'Creative', target: 'Share 1 piece each month', hours: 2 },
-];
+function parsePositiveFloat(text: string): number {
+  const cleaned = text.replace(/[^0-9.]/g, '');
+  if (!cleaned) return 0;
+  const n = parseFloat(cleaned);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function makeEmptyGoal(index = 0): EditableGoalDraft {
+  return {
+    localId: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: '',
+    category: 'Personal',
+    target: '',
+    startingPoint: '',
+    deadline: '',
+    weeklyHoursText: '',
+    priority: index < 2 ? 'high' : 'medium',
+    postponed: false,
+    postponeQuarter: 'Q1',
+  };
+}
 
 export function OnboardingFlow({
   initialName,
@@ -70,80 +95,77 @@ export function OnboardingFlow({
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
+  // All inputs start empty (no demo strings or pre-filled numbers) unless editing an existing profile
   const [name, setName] = useState(initialName || '');
   const [currency, setCurrency] = useState('$');
-  const [monthlyBudget, setMonthlyBudget] = useState(800);
-  const [goals, setGoals] = useState<InterviewDraftGoal[]>([
-    {
-      localId: 'g-1',
-      title: 'Stay consistent with my top 2027 priority',
-      category: 'Personal',
-      target: 'Show up 3 times a week with a calm system',
-      startingPoint: '',
-      deadline: '2027-06-30',
-      weeklyHours: 3,
-      priority: 'high',
-      postponed: false,
-      postponeQuarter: 'Q1',
-    },
-  ]);
+  const [monthlyBudgetText, setMonthlyBudgetText] = useState('');
+  const [goals, setGoals] = useState<EditableGoalDraft[]>([makeEmptyGoal(0)]);
 
   const [newGoalTitle, setNewGoalTitle] = useState('');
   const [newGoalCategory, setNewGoalCategory] = useState<GoalCategory>('Academics');
   const [newGoalTarget, setNewGoalTarget] = useState('');
-  const [newGoalHours, setNewGoalHours] = useState(3);
+  const [newGoalHoursText, setNewGoalHoursText] = useState('');
 
   const [startingPoint, setStartingPoint] = useState('');
-  const [weeklyHours, setWeeklyHours] = useState(8);
-  const [weekdayHours, setWeekdayHours] = useState(5);
-  const [weekendHours, setWeekendHours] = useState(3);
+  const [weeklyHoursText, setWeeklyHoursText] = useState('');
+  const [weekdayHoursText, setWeekdayHoursText] = useState('');
+  const [weekendHoursText, setWeekendHoursText] = useState('');
 
-  const [throwOffs, setThrowOffs] = useState<string[]>(['Low energy & burnout']);
+  const [throwOffs, setThrowOffs] = useState<string[]>([]);
   const [customThrowOff, setCustomThrowOff] = useState('');
 
   const [palette, setPalette] = useState<PaletteId>(initialPalette);
   const [layout, setLayout] = useState<LayoutId>(initialLayout);
 
+  const weeklyHoursNum = parsePositiveFloat(weeklyHoursText);
+  const weekdayHoursNum = parsePositiveFloat(weekdayHoursText);
+  const weekendHoursNum = parsePositiveFloat(weekendHoursText);
+  const effectiveWeeklyHours =
+    weeklyHoursNum > 0
+      ? weeklyHoursNum
+      : weekdayHoursNum + weekendHoursNum > 0
+        ? weekdayHoursNum + weekendHoursNum
+        : 0;
+
   const activeHoursNeeded = goals
-    .filter((g) => !g.postponed)
-    .reduce((sum, g) => sum + Number(g.weeklyHours || 0), 0);
-  const isOverbooked = activeHoursNeeded > weeklyHours;
-  const overflowHours = Math.max(0, activeHoursNeeded - weeklyHours);
+    .filter((g) => !g.postponed && g.title.trim().length > 0)
+    .reduce((sum, g) => sum + parsePositiveFloat(g.weeklyHoursText), 0);
 
-  const addGoal = (preset?: { title: string; category: GoalCategory; target: string; hours: number }) => {
-    const title = (preset ? preset.title : newGoalTitle).trim();
-    if (!title) return;
-    const category = preset ? preset.category : newGoalCategory;
-    const target = (preset ? preset.target : newGoalTarget).trim() || `Complete measurable milestone for ${title}`;
-    const hours = clampNum(preset ? preset.hours : newGoalHours, 0.5, 25, 2);
+  const hasCapacityComparison = effectiveWeeklyHours > 0 && activeHoursNeeded > 0;
+  const isOverbooked = hasCapacityComparison && activeHoursNeeded > effectiveWeeklyHours;
+  const overflowHours = Math.max(0, activeHoursNeeded - effectiveWeeklyHours);
 
+  const addGoal = () => {
+    const title = newGoalTitle.trim();
+    if (!title) {
+      setGoals((prev) => [...prev, makeEmptyGoal(prev.length)]);
+      return;
+    }
     setGoals((prev) => [
       ...prev,
       {
         localId: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
-        category,
-        target,
+        category: newGoalCategory,
+        target: newGoalTarget.trim(),
         startingPoint: '',
-        deadline: '2027-12-31',
-        weeklyHours: hours,
+        deadline: '',
+        weeklyHoursText: newGoalHoursText,
         priority: prev.length < 2 ? 'high' : 'medium',
         postponed: false,
         postponeQuarter: 'Q1',
       },
     ]);
-    if (!preset) {
-      setNewGoalTitle('');
-      setNewGoalTarget('');
-      setNewGoalHours(3);
-    }
+    setNewGoalTitle('');
+    setNewGoalTarget('');
+    setNewGoalHoursText('');
   };
 
   const removeGoal = (localId: string) => {
     setGoals((prev) => (prev.length > 1 ? prev.filter((g) => g.localId !== localId) : prev));
   };
 
-  const updateGoal = (localId: string, patch: Partial<InterviewDraftGoal>) => {
+  const updateGoal = (localId: string, patch: Partial<EditableGoalDraft>) => {
     setGoals((prev) => prev.map((g) => (g.localId === localId ? { ...g, ...patch } : g)));
   };
 
@@ -165,33 +187,45 @@ export function OnboardingFlow({
     onPreviewPalette(id);
   };
 
-  const handleWeeklyChange = (val: number) => {
-    setWeeklyHours(val);
-    const wd = Math.round(val * 0.625);
-    setWeekdayHours(wd);
-    setWeekendHours(Math.max(0, val - wd));
-  };
-
+  const validGoals = goals.filter((g) => g.title.trim().length > 0);
   const canAdvance = () => {
-    if (step === 0) return name.trim().length >= 1 && goals.length >= 1;
+    if (step === 0) return name.trim().length > 0 && validGoals.length > 0;
     return true;
   };
 
   const handleFinish = async () => {
     setSubmitting(true);
     try {
+      const preparedGoals: InterviewDraftGoal[] = validGoals.map((g) => ({
+        localId: g.localId,
+        title: g.title.trim(),
+        category: g.category,
+        target: g.target.trim() || `Make steady progress on ${g.title.trim()}`,
+        startingPoint: g.startingPoint.trim(),
+        deadline: g.deadline,
+        weeklyHours: Math.max(0.25, parsePositiveFloat(g.weeklyHoursText) || 1),
+        priority: g.priority,
+        postponed: g.postponed,
+        postponeQuarter: g.postponeQuarter,
+      }));
+
+      const finalWeekly =
+        effectiveWeeklyHours > 0
+          ? effectiveWeeklyHours
+          : Math.max(1, Math.round(activeHoursNeeded) || 1);
+
       await onComplete({
-        name: name.trim() || 'Vanessa',
-        goals,
+        name: name.trim(),
+        goals: preparedGoals,
         startingPoint: startingPoint.trim(),
-        weeklyHours,
-        weekdayHours,
-        weekendHours,
+        weeklyHours: finalWeekly,
+        weekdayHours: weekdayHoursNum,
+        weekendHours: weekendHoursNum,
         throwOffs,
         palette,
         layout,
         currency: currency.trim() || '$',
-        monthlyBudget: clampNum(monthlyBudget, 0, 10000000, 800),
+        monthlyBudget: parsePositiveFloat(monthlyBudgetText),
       });
     } finally {
       setSubmitting(false);
@@ -239,12 +273,12 @@ export function OnboardingFlow({
           {step === 0 && (
             <div className="space-y-6">
               <div>
-                <p className="text-xs text-[var(--primary-muted)] mb-1">Welcome home</p>
+                <p className="text-xs text-[var(--primary-muted)] mb-1">Getting started</p>
                 <h1 className="font-editorial italic text-3xl sm:text-4xl text-[var(--ink)]">
                   What do you want to achieve in 2027?
                 </h1>
                 <p className="text-sm text-[var(--ink-muted)] mt-2">
-                  First, tell me what to call you on your daily greeting, then add the goals that matter most.
+                  Enter the name you’d like on your greeting and logo, then fill in the goals that matter most to you.
                 </p>
               </div>
 
@@ -257,7 +291,7 @@ export function OnboardingFlow({
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Vanessa"
+                    placeholder="Type your name"
                     className="w-full px-4 py-3 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                   />
                 </div>
@@ -279,22 +313,23 @@ export function OnboardingFlow({
                       <option value="CAD">C$</option>
                     </select>
                     <input
-                      type="number"
-                      min={0}
-                      value={monthlyBudget}
-                      onChange={(e) => setMonthlyBudget(Number(e.target.value))}
-                      className="w-full px-3 py-3 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm font-mono tabular-nums"
+                      type="text"
+                      inputMode="decimal"
+                      value={monthlyBudgetText}
+                      onChange={(e) => setMonthlyBudgetText(e.target.value)}
+                      placeholder="Amount"
+                      className="w-full px-3 py-3 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                     />
                   </div>
                 </div>
               </div>
 
-              {/* Active goal list */}
+              {/* Editable goal list */}
               <div className="space-y-3">
                 <p className="text-xs font-medium text-[var(--ink-muted)]">
                   Your 2027 goals ({goals.length})
                 </p>
-                {goals.map((g) => (
+                {goals.map((g, idx) => (
                   <div
                     key={g.localId}
                     className="rounded-2xl border border-[var(--line)] bg-[var(--surface-soft)]/60 p-4 space-y-2.5"
@@ -305,8 +340,8 @@ export function OnboardingFlow({
                           type="text"
                           value={g.title}
                           onChange={(e) => updateGoal(g.localId, { title: e.target.value })}
-                          placeholder="Goal title"
-                          className="sm:col-span-5 px-3 py-2 rounded-lg border border-[var(--line)] bg-white text-sm font-medium"
+                          placeholder={`Goal ${idx + 1} title`}
+                          className="sm:col-span-5 px-3 py-2.5 rounded-lg border border-[var(--line)] bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                         />
                         <select
                           aria-label="Goal category"
@@ -314,7 +349,7 @@ export function OnboardingFlow({
                           onChange={(e) =>
                             updateGoal(g.localId, { category: e.target.value as GoalCategory })
                           }
-                          className="sm:col-span-3 px-2.5 py-2 rounded-lg border border-[var(--line)] bg-white text-xs"
+                          className="sm:col-span-3 px-2.5 py-2.5 rounded-lg border border-[var(--line)] bg-white text-xs"
                         >
                           {GOAL_CATEGORIES.map((c) => (
                             <option key={c} value={c}>
@@ -322,30 +357,29 @@ export function OnboardingFlow({
                             </option>
                           ))}
                         </select>
-                        <div className="sm:col-span-4 flex items-center gap-2 bg-white border border-[var(--line)] rounded-lg px-3 py-1.5">
+                        <div className="sm:col-span-4 flex items-center gap-2 bg-white border border-[var(--line)] rounded-lg px-3 py-2 focus-within:ring-2 focus-within:ring-[var(--primary)]/30">
                           <span className="text-xs text-[var(--ink-muted)] whitespace-nowrap">
                             hrs/wk
                           </span>
                           <input
-                            type="number"
-                            min={0.5}
-                            max={25}
-                            step={0.5}
-                            value={g.weeklyHours}
+                            type="text"
+                            inputMode="decimal"
+                            value={g.weeklyHoursText}
                             onChange={(e) =>
                               updateGoal(g.localId, {
-                                weeklyHours: clampNum(Number(e.target.value), 0.5, 25, 2),
+                                weeklyHoursText: e.target.value,
                               })
                             }
-                            className="w-full text-sm font-mono tabular-nums text-right focus:outline-none"
+                            placeholder="Hours"
+                            className="w-full text-sm font-mono tabular-nums text-right bg-transparent focus:outline-none"
                           />
                         </div>
                         <input
                           type="text"
                           value={g.target}
                           onChange={(e) => updateGoal(g.localId, { target: e.target.value })}
-                          placeholder="Measurable target (e.g., Save $2,000 or 3.8 GPA)"
-                          className="sm:col-span-12 px-3 py-2 rounded-lg border border-[var(--line)] bg-white text-xs"
+                          placeholder="Measurable target"
+                          className="sm:col-span-12 px-3 py-2.5 rounded-lg border border-[var(--line)] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                         />
                       </div>
                       {goals.length > 1 && (
@@ -372,7 +406,7 @@ export function OnboardingFlow({
                     value={newGoalTitle}
                     onChange={(e) => setNewGoalTitle(e.target.value)}
                     placeholder="New goal title"
-                    className="sm:col-span-5 px-3 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm"
+                    className="sm:col-span-5 px-3 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                   />
                   <select
                     aria-label="New goal category"
@@ -387,37 +421,29 @@ export function OnboardingFlow({
                     ))}
                   </select>
                   <input
-                    type="number"
-                    min={0.5}
-                    max={25}
-                    step={0.5}
-                    value={newGoalHours}
-                    onChange={(e) => setNewGoalHours(Number(e.target.value))}
+                    type="text"
+                    inputMode="decimal"
+                    value={newGoalHoursText}
+                    onChange={(e) => setNewGoalHoursText(e.target.value)}
                     placeholder="hrs/wk"
-                    className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm font-mono tabular-nums"
+                    className="sm:col-span-2 px-3 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                   />
                   <button
                     type="button"
-                    onClick={() => addGoal()}
+                    onClick={addGoal}
                     className="sm:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-2.5 rounded-xl bg-[var(--primary)] text-white text-xs font-medium hover:bg-[var(--primary-hover)] cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add
                   </button>
                 </div>
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {GOAL_SUGGESTIONS.slice(0, 4).map((s) => (
-                    <button
-                      key={s.title}
-                      type="button"
-                      onClick={() => addGoal(s)}
-                      className="text-xs px-3 py-1.5 rounded-full border border-[var(--line)] text-[var(--ink-muted)] hover:bg-[var(--primary-soft)] hover:text-[var(--primary)] transition-colors cursor-pointer"
-                    >
-                      + {s.category}: {s.title.split('&')[0].trim()}
-                    </button>
-                  ))}
-                </div>
+                <input
+                  type="text"
+                  value={newGoalTarget}
+                  onChange={(e) => setNewGoalTarget(e.target.value)}
+                  placeholder="Optional measurable target for the new goal"
+                  className="w-full px-3 py-2 rounded-xl border border-[var(--line)] bg-[var(--canvas)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+                />
               </div>
             </div>
           )}
@@ -436,10 +462,10 @@ export function OnboardingFlow({
               </div>
 
               <textarea
-                rows={3}
+                rows={4}
                 value={startingPoint}
                 onChange={(e) => setStartingPoint(e.target.value)}
-                placeholder="e.g., Just finished exams, saving from scratch, feeling a little behind on routines but excited for a fresh start..."
+                placeholder="Write where you are right now..."
                 className="w-full px-4 py-3 rounded-2xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
               />
 
@@ -447,7 +473,7 @@ export function OnboardingFlow({
                 <p className="text-xs font-medium text-[var(--ink-muted)]">
                   Optional: note your starting line per goal
                 </p>
-                {goals.map((g) => (
+                {validGoals.map((g) => (
                   <div key={g.localId} className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <span className="text-sm font-medium text-[var(--ink)] sm:w-56 truncate">
                       {g.title}
@@ -456,8 +482,8 @@ export function OnboardingFlow({
                       type="text"
                       value={g.startingPoint}
                       onChange={(e) => updateGoal(g.localId, { startingPoint: e.target.value })}
-                      placeholder="Current baseline (e.g., $200 saved, 3.2 GPA)"
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]/50 text-xs"
+                      placeholder="Current starting point"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface-soft)]/50 text-xs focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                     />
                   </div>
                 ))}
@@ -474,12 +500,12 @@ export function OnboardingFlow({
                   Do you have any deadlines in 2027?
                 </h1>
                 <p className="text-sm text-[var(--ink-muted)] mt-2">
-                  Pick target dates for exams, launches, savings checkpoints, or leave them at year-end.
+                  Pick target dates for any goals that have one, or leave them blank.
                 </p>
               </div>
 
               <div className="space-y-3">
-                {goals.map((g) => (
+                {validGoals.map((g) => (
                   <div
                     key={g.localId}
                     className="rounded-2xl border border-[var(--line)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -487,7 +513,8 @@ export function OnboardingFlow({
                     <div>
                       <p className="text-sm font-semibold text-[var(--ink)]">{g.title}</p>
                       <p className="text-xs text-[var(--ink-muted)]">
-                        {g.category} · {g.target}
+                        {g.category}
+                        {g.target ? ` · ${g.target}` : ''}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -514,57 +541,57 @@ export function OnboardingFlow({
                   How much time do you actually have each week?
                 </h1>
                 <p className="text-sm text-[var(--ink-muted)] mt-2">
-                  Be kind and realistic — account for classes, work, rest, and life. We’ll check your goals against this before building.
+                  Type the hours you genuinely have outside classes, work, and rest.
                 </p>
               </div>
 
               <div className="rounded-2xl bg-[var(--surface-soft)] p-6 text-center">
-                <div className="font-editorial italic text-5xl text-[var(--primary)] tabular-nums">
-                  {weeklyHours} hrs
-                </div>
-                <p className="text-xs text-[var(--ink-muted)] mt-1">
-                  focused hours per week outside fixed commitments
-                </p>
-                <input
-                  type="range"
-                  min={2}
-                  max={35}
-                  step={1}
-                  value={weeklyHours}
-                  onChange={(e) => handleWeeklyChange(Number(e.target.value))}
-                  className="w-full mt-5 accent-[var(--primary)]"
-                />
-                <div className="flex justify-between text-xs text-[var(--ink-faint)] mt-1 tabular-nums">
-                  <span>2 hrs (gentle)</span>
-                  <span>12 hrs (steady)</span>
-                  <span>35 hrs (intense)</span>
+                <label className="block text-xs text-[var(--ink-muted)] mb-2">
+                  Total focused hours per week
+                </label>
+                <div className="inline-flex items-baseline justify-center gap-2">
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={weeklyHoursText}
+                    onChange={(e) => setWeeklyHoursText(e.target.value)}
+                    placeholder="Enter hours"
+                    className="w-44 text-center font-editorial italic text-4xl sm:text-5xl text-[var(--primary)] tabular-nums bg-white/80 rounded-2xl border border-[var(--line-strong)] px-4 py-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 placeholder:text-xl placeholder:text-[var(--ink-faint)]"
+                  />
+                  <span className="font-editorial italic text-2xl text-[var(--ink-muted)]">
+                    hrs/wk
+                  </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="rounded-2xl border border-[var(--line)] p-4">
-                  <label className="text-xs text-[var(--ink-muted)]">Weekdays (Mon–Fri)</label>
+                  <label className="block text-xs text-[var(--ink-muted)] mb-1">
+                    Weekdays (Mon–Fri)
+                  </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={30}
-                    value={weekdayHours}
-                    onChange={(e) => setWeekdayHours(Number(e.target.value))}
-                    className="mt-1 w-full text-2xl font-editorial text-[var(--ink)] tabular-nums bg-transparent focus:outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    value={weekdayHoursText}
+                    onChange={(e) => setWeekdayHoursText(e.target.value)}
+                    placeholder="Enter hours"
+                    className="w-full text-2xl font-editorial text-[var(--ink)] tabular-nums bg-transparent focus:outline-none placeholder:text-sm placeholder:font-sans placeholder:text-[var(--ink-faint)]"
                   />
-                  <span className="text-xs text-[var(--ink-faint)]">hours total</span>
+                  <span className="text-xs text-[var(--ink-faint)]">hours total (optional)</span>
                 </div>
                 <div className="rounded-2xl border border-[var(--line)] p-4">
-                  <label className="text-xs text-[var(--ink-muted)]">Weekends (Sat–Sun)</label>
+                  <label className="block text-xs text-[var(--ink-muted)] mb-1">
+                    Weekends (Sat–Sun)
+                  </label>
                   <input
-                    type="number"
-                    min={0}
-                    max={20}
-                    value={weekendHours}
-                    onChange={(e) => setWeekendHours(Number(e.target.value))}
-                    className="mt-1 w-full text-2xl font-editorial text-[var(--ink)] tabular-nums bg-transparent focus:outline-none"
+                    type="text"
+                    inputMode="decimal"
+                    value={weekendHoursText}
+                    onChange={(e) => setWeekendHoursText(e.target.value)}
+                    placeholder="Enter hours"
+                    className="w-full text-2xl font-editorial text-[var(--ink)] tabular-nums bg-transparent focus:outline-none placeholder:text-sm placeholder:font-sans placeholder:text-[var(--ink-faint)]"
                   />
-                  <span className="text-xs text-[var(--ink-faint)]">hours total</span>
+                  <span className="text-xs text-[var(--ink-faint)]">hours total (optional)</span>
                 </div>
               </div>
             </div>
@@ -579,7 +606,7 @@ export function OnboardingFlow({
                   What usually throws you off?
                 </h1>
                 <p className="text-sm text-[var(--ink-muted)] mt-2">
-                  Pick everything that applies. I’ll tailor your 10-minute fallback days and Weekly Wrap encouragement notes around these.
+                  Pick any that apply or write your own. I’ll tailor your fallback days and Weekly Wrap encouragement notes around these.
                 </p>
               </div>
 
@@ -604,14 +631,31 @@ export function OnboardingFlow({
                 })}
               </div>
 
+              {throwOffs.filter((t) => !THROW_OFF_OPTIONS.includes(t)).length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {throwOffs
+                    .filter((t) => !THROW_OFF_OPTIONS.includes(t))
+                    .map((custom) => (
+                      <button
+                        key={custom}
+                        type="button"
+                        onClick={() => toggleThrowOff(custom)}
+                        className="px-3 py-1.5 rounded-full bg-[var(--primary-soft)] text-[var(--primary)] text-xs font-medium cursor-pointer"
+                      >
+                        {custom} ×
+                      </button>
+                    ))}
+                </div>
+              )}
+
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={customThrowOff}
                   onChange={(e) => setCustomThrowOff(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomThrowOff())}
-                  placeholder="Add something else..."
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm"
+                  placeholder="Write your own..."
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                 />
                 <button
                   type="button"
@@ -748,19 +792,25 @@ export function OnboardingFlow({
                 <h1 className="font-editorial italic text-3xl sm:text-4xl text-[var(--ink)]">
                   {isOverbooked
                     ? 'Let’s make your 2027 plan actually fit your week'
-                    : 'Your 2027 plan fits your week beautifully'}
+                    : 'Ready to build your 2027 dashboard'}
                 </h1>
-                <p className="text-sm text-[var(--ink-muted)] mt-2">
-                  Active Q1 goals need{' '}
-                  <strong className="font-mono tabular-nums text-[var(--ink)]">
-                    {activeHoursNeeded.toFixed(1)} hrs/wk
-                  </strong>{' '}
-                  out of your{' '}
-                  <strong className="font-mono tabular-nums text-[var(--ink)]">
-                    {weeklyHours} hrs/wk
-                  </strong>{' '}
-                  available.
-                </p>
+                {hasCapacityComparison ? (
+                  <p className="text-sm text-[var(--ink-muted)] mt-2">
+                    Active Q1 goals need{' '}
+                    <strong className="font-mono tabular-nums text-[var(--ink)]">
+                      {activeHoursNeeded.toFixed(1)} hrs/wk
+                    </strong>{' '}
+                    out of your{' '}
+                    <strong className="font-mono tabular-nums text-[var(--ink)]">
+                      {effectiveWeeklyHours} hrs/wk
+                    </strong>{' '}
+                    available.
+                  </p>
+                ) : (
+                  <p className="text-sm text-[var(--ink-muted)] mt-2">
+                    Review your goals and choose which quarter you’d like to start each one.
+                  </p>
+                )}
               </div>
 
               {isOverbooked && (
@@ -769,62 +819,69 @@ export function OnboardingFlow({
                   <div className="text-xs sm:text-sm text-[var(--ink)] leading-relaxed">
                     You’re over by{' '}
                     <strong className="font-mono tabular-nums">{overflowHours.toFixed(1)} hrs/week</strong>.
-                    Postpone one or two goals to Q2–Q4 below (or bump your weekly hours) so your first four weeks feel calm and doable — not overwhelming.
+                    Postpone one or two goals to Q2–Q4 below so your first four weeks feel calm and doable.
                   </div>
                 </div>
               )}
 
-              <div className="w-full h-3 rounded-full bg-[var(--surface-soft)] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${Math.min(100, (activeHoursNeeded / Math.max(1, weeklyHours)) * 100)}%`,
-                    backgroundColor: isOverbooked ? '#b91c1c' : 'var(--primary)',
-                  }}
-                />
-              </div>
+              {hasCapacityComparison && (
+                <div className="w-full h-3 rounded-full bg-[var(--surface-soft)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, (activeHoursNeeded / effectiveWeeklyHours) * 100)}%`,
+                      backgroundColor: isOverbooked ? '#b91c1c' : 'var(--primary)',
+                    }}
+                  />
+                </div>
+              )}
 
               <div className="space-y-3">
-                {goals.map((g) => (
-                  <div
-                    key={g.localId}
-                    className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
-                      g.postponed
-                        ? 'border-[var(--line)] bg-[var(--surface-soft)]/40 opacity-75'
-                        : 'border-[var(--line-strong)] bg-white'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--ink)] truncate">{g.title}</p>
-                      <p className="text-xs text-[var(--ink-muted)] tabular-nums">
-                        {g.category} · {g.weeklyHours} hrs/wk · {g.deadline || 'Year-end 2027'}
-                      </p>
+                {validGoals.map((g) => {
+                  const hrs = parsePositiveFloat(g.weeklyHoursText);
+                  return (
+                    <div
+                      key={g.localId}
+                      className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                        g.postponed
+                          ? 'border-[var(--line)] bg-[var(--surface-soft)]/40 opacity-75'
+                          : 'border-[var(--line-strong)] bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[var(--ink)] truncate">{g.title}</p>
+                        <p className="text-xs text-[var(--ink-muted)] tabular-nums">
+                          {g.category}
+                          {hrs > 0 ? ` · ${hrs} hrs/wk` : ''}
+                          {g.deadline ? ` · ${g.deadline}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          aria-label={`Schedule quarter for ${g.title}`}
+                          value={g.postponed ? g.postponeQuarter : 'Q1'}
+                          onChange={(e) => {
+                            const val = e.target.value as QuarterId;
+                            updateGoal(g.localId, {
+                              postponed: val !== 'Q1',
+                              postponeQuarter: val,
+                            });
+                          }}
+                          className="px-3 py-2 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-xs font-medium"
+                        >
+                          <option value="Q1">Focus now (Q1)</option>
+                          <option value="Q2">Postpone to Q2</option>
+                          <option value="Q3">Postpone to Q3</option>
+                          <option value="Q4">Postpone to Q4</option>
+                        </select>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <select
-                        aria-label={`Schedule quarter for ${g.title}`}
-                        value={g.postponed ? g.postponeQuarter : 'Q1'}
-                        onChange={(e) => {
-                          const val = e.target.value as QuarterId;
-                          updateGoal(g.localId, {
-                            postponed: val !== 'Q1',
-                            postponeQuarter: val,
-                          });
-                        }}
-                        className="px-3 py-2 rounded-xl border border-[var(--line-strong)] bg-[var(--canvas)] text-xs font-medium"
-                      >
-                        <option value="Q1">Focus now (Q1)</option>
-                        <option value="Q2">Postpone to Q2</option>
-                        <option value="Q3">Postpone to Q3</option>
-                        <option value="Q4">Postpone to Q4</option>
-                      </select>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <p className="text-xs text-[var(--ink-muted)]">
-                I’ll create three connected sections: <strong>My 2027 Goals</strong> (with Q1–Q4 milestones), <strong>My First Four Weeks</strong> (scaled to {weeklyHours}h/wk), and <strong>This Week</strong> (including your 10-minute busy-day fallback).
+                We’ll create three connected sections: <strong>My 2027 Goals</strong> (with Q1–Q4 milestones), <strong>My First Four Weeks</strong>, and <strong>This Week</strong> (including a 10-minute busy-day fallback).
               </p>
             </div>
           )}
@@ -858,7 +915,7 @@ export function OnboardingFlow({
                 onClick={handleFinish}
                 className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[var(--primary)] text-white text-sm font-medium hover:bg-[var(--primary-hover)] transition-colors cursor-pointer shadow-sm disabled:opacity-60"
               >
-                {submitting ? 'Creating my planner...' : 'Build my 2027 dashboard'}
+                {submitting ? 'Creating your planner...' : 'Build my 2027 dashboard'}
                 <Check className="w-4 h-4" />
               </button>
             )}

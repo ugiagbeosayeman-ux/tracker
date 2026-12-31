@@ -1057,7 +1057,7 @@ export default function App() {
   if (!profile || !profile.onboardingCompleted || retakeInterview) {
     return (
       <OnboardingFlow
-        initialName={profile?.name || 'Vanessa'}
+        initialName={profile?.name || ''}
         initialPalette={profile?.palette || previewPalette}
         initialLayout={profile?.layout || 'cards'}
         onPreviewPalette={(p) => setPreviewPalette(p)}
@@ -1356,7 +1356,6 @@ export default function App() {
             </label>
             <input
               type="text"
-              maxLength={80}
               value={profile.name}
               onChange={(e) => {
                 const nextName = e.target.value;
